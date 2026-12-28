@@ -150,17 +150,7 @@ export default function App() {
 );
 
 if (profileError) throw profileError;
-
-      const { error: profileError } = await supabase.rpc(
-  'register_seller_profile',
-  {
-    p_full_name: form.name,
-    p_phone: form.phone,
-    p_email: form.email.trim()
-  }
-);
-
-if (profileError) throw profileError;
+      
       setUser(data.user);
       setProfile({
         full_name: form.name,
