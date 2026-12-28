@@ -38,15 +38,27 @@ export default function App() {
     setForm(old => ({ ...old, [e.target.name]: e.target.value }));
   }
 
-  async function loadProfile(currentUser) {
-    const { data } = await supabase
-      .from('profiles')
-      .select('full_name, role, seller_verified')
-      .eq('id', currentUser.id)
-      .maybeSingle();
+  
+async function loadProfile(currentUser) {
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('full_name, role, seller_verified')
+    .eq('id', currentUser.id)
+    .maybeSingle();
 
-    setProfile(data);
+  if (error) {
+    console.error('Profile Error:', error);
+    throw error;
   }
+
+  if (!data) {
+    throw new Error('Profile not found for this account.');
+  }
+
+  setProfile(data);
+  return data;
+}
+
 
   async function loadProducts(id) {
     const { data, error } = await supabase
