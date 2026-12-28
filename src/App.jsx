@@ -207,6 +207,7 @@ async function login(e) {
 
 
   
+
 async function addProduct(e) {
   e.preventDefault();
   setError('');
@@ -271,33 +272,6 @@ async function addProduct(e) {
   }
 }
 
-
-    await loadProducts(user.id);
-    alert('Product uploaded successfully!');
-
-  } catch (err) {
-    setError(err.message);
-  } finally {
-    setLoading(false);
-  }
-      await loadProducts(user.id);
-    alert('Product uploaded successfully!');
-
-  } catch (err) {
-    setError(err.message);
-  } finally {
-    setLoading(false);
-  }
-}
-
-      await loadProducts(user.id);
-      alert('Product uploaded successfully!');
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  }
 
   async function deleteProduct(id) {
     if (!window.confirm('Delete this product?')) return;
