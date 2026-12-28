@@ -26,13 +26,15 @@ export default function App() {
     upi_id: ''
   });
 
-  const [product, setProduct] = useState({
-    name: '',
-    price: '',
-    category: '',
-    image: '',
-    description: ''
-  });
+  
+const [product, setProduct] = useState({
+  name: '',
+  price: '',
+  category: '',
+  images: [],
+  description: ''
+});
+
 
   function change(e) {
     setForm(old => ({ ...old, [e.target.name]: e.target.value }));
