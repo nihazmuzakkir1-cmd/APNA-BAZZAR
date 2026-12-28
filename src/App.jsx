@@ -177,26 +177,32 @@ if (profileError) throw profileError;
     }
   }
 
-  async function login(e) {
-    e.preventDefault();
-    setError('');
-    setLoading(true);
+  
+async function login(e) {
+  e.preventDefault();
+  setError('');
+  setLoading(true);
 
-    try {
-      const { data, error } = await supabase.auth.signInWithPassword({
+  try {
+    const { data, error } =
+      await supabase.auth.signInWithPassword({
         email: form.email.trim(),
         password: form.password
       });
 
-      if (error) throw error;
+    if (error) throw error;
 
-      await loadProfile(data.user);
-    } catch (err) {
-      setError(err.message || 'Login failed');
-    } finally {
-      setLoading(false);
-    }
+    setUser(data.user);
+    await loadProfile(data.user);
+
+  } catch (err) {
+    console.error('Login Error:', err);
+    setError(err.message || 'Login failed');
+  } finally {
+    setLoading(false);
   }
+}
+
 
   async function addProduct(e) {
     e.preventDefault();
