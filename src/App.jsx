@@ -268,15 +268,15 @@ async function login(e) {
   } finally {
     setLoading(false);
   }
-  }
+      await loadProducts(user.id);
+    alert('Product uploaded successfully!');
 
-      setProduct({
-        name: '',
-        price: '',
-        category: '',
-        image: '',
-        description: ''
-      });
+  } catch (err) {
+    setError(err.message);
+  } finally {
+    setLoading(false);
+  }
+}
 
       await loadProducts(user.id);
       alert('Product uploaded successfully!');
