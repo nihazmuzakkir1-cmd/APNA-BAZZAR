@@ -206,7 +206,8 @@ async function login(e) {
 }
 
 
-  async function addProduct(e) {
+  
+async function addProduct(e) {
   e.preventDefault();
   setError('');
   setLoading(true);
@@ -259,6 +260,17 @@ async function login(e) {
       images: [],
       description: ''
     });
+
+    await loadProducts(user.id);
+    alert('Product uploaded successfully!');
+
+  } catch (err) {
+    setError(err.message);
+  } finally {
+    setLoading(false);
+  }
+}
+
 
     await loadProducts(user.id);
     alert('Product uploaded successfully!');
