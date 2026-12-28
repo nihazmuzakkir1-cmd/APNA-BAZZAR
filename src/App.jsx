@@ -1,138 +1,198 @@
 
 import React, { useState, useEffect } from 'react';
 import {
-  Search, ShoppingCart, UserRound, Store,
-  Heart, Menu, ArrowRight, Package,
-  LogOut, ShieldCheck, X, LayoutDashboard,
-  Users, ShoppingBag, CreditCard
+  Store, UserRound, ShoppingBag, Package,
+  LogOut, ShieldCheck, Plus, Trash2, X
 } from 'lucide-react';
 import { supabase } from './supabase';
 
-const products = [
-  {
-    id: 1, name: 'Traditional Jhumka',
-    price: 99, category: 'Jewellery',
-    image: 'https://images.unsplash.com/photo-1535632066927-ab7c9ab60908?w=500'
-  },
-  {
-    id: 2, name: 'Fashion Collection',
-    price: 299, category: 'Fashion',
-    image: 'https://images.unsplash.com/photo-1483985988355-763728e1935b?w=500'
-  },
-  {
-    id: 3, name: 'Smart Watch',
-    price: 499, category: 'Electronics',
-    image: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=500'
-  },
-  {
-    id: 4, name: 'Home Decoration',
-    price: 199, category: 'Home',
-    image: 'https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?w=500'
-  }
-];
-
 export default function App() {
-  const [search, setSearch] = useState('');
-  const [category, setCategory] = useState('All');
-  const [cart, setCart] = useState([]);
-  const [favorites, setFavorites] = useState([]);
-
-  const [showLogin, setShowLogin] = useState(false);
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
+  const [mode, setMode] = useState('login');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [adminOpen, setAdminOpen] = useState(false);
+  const [products, setProducts] = useState([]);
 
-  const categories = [
-    'All', 'Fashion', 'Jewellery',
-    'Electronics', 'Home'
-  ];
+  const [form, setForm] = useState({
+    name: '',
+    email: '',
+    password: '',
+    phone: '',
+    account_holder_name: '',
+    account_number: '',
+    confirm_account: '',
+    ifsc_code: '',
+    upi_id: ''
+  });
 
-  const filtered = products.filter(p =>
-    p.name.toLowerCase().includes(search.toLowerCase()) &&
-    (category === 'All' || p.category === category)
-  );
+  const [product, setProduct] = useState({
+    name: '',
+    price: '',
+    category: '',
+    image: '',
+    description: ''
+  });
+
+  function change(e) {
+    setForm(old => ({ ...old, [e.target.name]: e.target.value }));
+  }
 
   async function loadProfile(currentUser) {
-    const { data, error } = await supabase
+    const { data } = await supabase
       .from('profiles')
       .select('full_name, role, seller_verified')
       .eq('id', currentUser.id)
-      .single();
-
-    if (error) {
-      setProfile(null);
-      return;
-    }
+      .maybeSingle();
 
     setProfile(data);
   }
 
-  useEffect(() => {
-    let mounted = true;
+  async function loadProducts(id) {
+    const { data, error } = await supabase
+      .from('products')
+      .select('*')
+      .eq('seller_id', id)
+      .order('created_at', { ascending: false });
 
-    supabase.auth.getSession().then(async ({ data }) => {
-      if (!mounted) return;
-      const currentUser = data.session?.user || null;
-      setUser(currentUser);
-      if (currentUser) await loadProfile(currentUser);
-    });
+    if (!error) setProducts(data || []);
+  }
+
+  useEffect(() => {
+    let active = true;
+
+    async function init() {
+      const { data } = await supabase.auth.getSession();
+      if (!active) return;
+
+      const current = data.session?.user || null;
+      setUser(current);
+
+      if (current) {
+        await loadProfile(current);
+        await loadProducts(current.id);
+      }
+    }
+
+    init();
 
     const { data: listener } = supabase.auth.onAuthStateChange(
-      async (_event, session) => {
-        if (!mounted) return;
-        const currentUser = session?.user || null;
-        setUser(currentUser);
-        if (!currentUser) {
-          setProfile(null);
-          setAdminOpen(false);
+      (_event, session) => {
+        if (!active) return;
+        const current = session?.user || null;
+        setUser(current);
+
+        if (current) {
+          setTimeout(() => {
+            if (active) {
+              loadProfile(current);
+              loadProducts(current.id);
+            }
+          }, 0);
         } else {
-          await loadProfile(currentUser);
+          setProfile(null);
+          setProducts([]);
         }
       }
     );
 
     return () => {
-      mounted = false;
+      active = false;
       listener.subscription.unsubscribe();
     };
   }, []);
 
-  async function handleLogin(e) {
+  async function register(e) {
     e.preventDefault();
-    setLoading(true);
     setError('');
 
+    if (form.password.length < 6) {
+      setError('Password must be at least 6 characters.');
+      return;
+    }
+
+    if (form.account_number !== form.confirm_account) {
+      setError('Bank account numbers do not match.');
+      return;
+    }
+
+    setLoading(true);
+
     try {
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email: email.trim(),
-        password
+      const { data, error } = await supabase.auth.signUp({
+        email: form.email.trim(),
+        password: form.password,
+        options: {
+          data: {
+            full_name: form.name,
+            role: 'seller'
+          }
+        }
       });
 
       if (error) throw error;
 
-      const { data: adminProfile, error: profileError } =
-        await supabase
-          .from('profiles')
-          .select('full_name, role, seller_verified')
-          .eq('id', data.user.id)
-          .single();
+      if (!data.user || !data.session) {
+        throw new Error(
+          'Email confirmation is enabled. Disable it in Supabase Authentication settings for immediate registration.'
+        );
+      }
+
+      const id = data.user.id;
+
+      const { error: profileError } = await supabase
+        .from('profiles')
+        .upsert({
+          id,
+          full_name: form.name,
+          role: 'seller',
+          seller_verified: true,
+          phone: form.phone,
+          email: form.email.trim()
+        });
 
       if (profileError) throw profileError;
 
-      if (adminProfile.role !== 'admin') {
-        await supabase.auth.signOut();
-        throw new Error('Admin access denied. You are not an admin.');
-      }
+      const { error: bankError } = await supabase
+        .from('seller_bank_details')
+        .insert({
+          seller_id: id,
+          account_holder_name: form.account_holder_name,
+          account_number: form.account_number,
+          ifsc_code: form.ifsc_code.toUpperCase(),
+          upi_id: form.upi_id || null
+        });
+
+      if (bankError) throw bankError;
 
       setUser(data.user);
-      setProfile(adminProfile);
-      setShowLogin(false);
-      setAdminOpen(true);
-      setPassword('');
+      setProfile({
+        full_name: form.name,
+        role: 'seller',
+        seller_verified: true
+      });
+
+    } catch (err) {
+      setError(err.message || 'Registration failed');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function login(e) {
+    e.preventDefault();
+    setError('');
+    setLoading(true);
+
+    try {
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: form.email.trim(),
+        password: form.password
+      });
+
+      if (error) throw error;
+
+      await loadProfile(data.user);
     } catch (err) {
       setError(err.message || 'Login failed');
     } finally {
@@ -140,271 +200,293 @@ export default function App() {
     }
   }
 
-  async function handleLogout() {
+  async function addProduct(e) {
+    e.preventDefault();
+    setError('');
+    setLoading(true);
+
+    try {
+      const { error } = await supabase
+        .from('products')
+        .insert({
+          seller_id: user.id,
+          name: product.name,
+          price: Number(product.price),
+          category: product.category,
+          image: product.image,
+          description: product.description
+        });
+
+      if (error) throw error;
+
+      setProduct({
+        name: '',
+        price: '',
+        category: '',
+        image: '',
+        description: ''
+      });
+
+      await loadProducts(user.id);
+      alert('Product uploaded successfully!');
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function deleteProduct(id) {
+    if (!window.confirm('Delete this product?')) return;
+
+    const { error } = await supabase
+      .from('products')
+      .delete()
+      .eq('id', id)
+      .eq('seller_id', user.id);
+
+    if (error) {
+      setError(error.message);
+    } else {
+      await loadProducts(user.id);
+    }
+  }
+
+  async function logout() {
     await supabase.auth.signOut();
     setUser(null);
     setProfile(null);
-    setAdminOpen(false);
-    setShowLogin(false);
+    setProducts([]);
+  }
+
+  const inputStyle = {
+    width: '100%',
+    padding: '12px',
+    margin: '7px 0',
+    border: '1px solid #ddd',
+    borderRadius: '8px',
+    boxSizing: 'border-box'
+  };
+
+  const buttonStyle = {
+    width: '100%',
+    padding: '13px',
+    marginTop: '12px',
+    background: '#16a34a',
+    color: 'white',
+    border: 0,
+    borderRadius: '8px',
+    fontSize: '16px',
+    cursor: 'pointer'
+  };
+
+  if (user && profile?.role === 'admin') {
+    return (
+      <div style={{ padding: 25, fontFamily: 'Arial' }}>
+        <ShieldCheck size={40} color="green"/>
+        <h1>APNA BAZZAR Admin</h1>
+        <p>Welcome, {profile.full_name || user.email}</p>
+        <p>Admin account active.</p>
+        <button style={buttonStyle} onClick={logout}>Logout</button>
+      </div>
+    );
+  }
+
+  if (user && profile?.role === 'seller') {
+    return (
+      <div style={{
+        maxWidth: 850, margin: 'auto', padding: 18,
+        fontFamily: 'Arial', color: '#222'
+      }}>
+        <header style={{
+          display: 'flex', justifyContent: 'space-between',
+          alignItems: 'center', flexWrap: 'wrap'
+        }}>
+          <div>
+            <Store color="#16a34a" size={35}/>
+            <h2>Seller Dashboard</h2>
+            <p>Welcome, {profile.full_name || user.email}</p>
+            <span style={{ color: 'green' }}>● Active Seller</span>
+          </div>
+          <button onClick={logout}> <LogOut size={17}/> Logout</button>
+        </header>
+
+        <hr/>
+
+        <div style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(2, 1fr)',
+          gap: 12, margin: '20px 0'
+        }}>
+          <div style={{ background: '#f0fdf4', padding: 18, borderRadius: 12 }}>
+            <Package size={25}/>
+            <h2>{products.length}</h2>
+            <p>My Products</p>
+          </div>
+          <div style={{ background: '#eff6ff', padding: 18, borderRadius: 12 }}>
+            <ShoppingBag size={25}/>
+            <h2>0</h2>
+            <p>My Orders</p>
+          </div>
+        </div>
+
+        <h2><Plus size={20}/> Upload New Product</h2>
+
+        <form onSubmit={addProduct}>
+          <input style={inputStyle} placeholder="Product Name"
+            value={product.name}
+            onChange={e => setProduct({...product, name:e.target.value})}
+            required/>
+
+          <input style={inputStyle} type="number" min="0.01" step="0.01"
+            placeholder="Selling Price (₹)"
+            value={product.price}
+            onChange={e => setProduct({...product, price:e.target.value})}
+            required/>
+
+          <input style={inputStyle} placeholder="Category"
+            value={product.category}
+            onChange={e => setProduct({...product, category:e.target.value})}/>
+
+          <input style={inputStyle} type="url" placeholder="Product Image URL"
+            value={product.image}
+            onChange={e => setProduct({...product, image:e.target.value})}/>
+
+          <textarea style={inputStyle} placeholder="Product Description"
+            value={product.description}
+            onChange={e => setProduct({...product, description:e.target.value})}/>
+
+          <button style={buttonStyle} disabled={loading}>
+            {loading ? 'Uploading...' : 'Upload Product'}
+          </button>
+        </form>
+
+        {error && <p style={{color:'red'}}>{error}</p>}
+
+        <hr/>
+        <h2>My Products</h2>
+
+        {products.length === 0 && <p>No products uploaded yet.</p>}
+
+        {products.map(p => (
+          <div key={p.id} style={{
+            display: 'flex', gap: 12, alignItems: 'center',
+            padding: 12, margin: '10px 0',
+            background: '#f8fafc', borderRadius: 10
+          }}>
+            {p.image && <img src={p.image} alt={p.name}
+              style={{width:65,height:65,objectFit:'cover',borderRadius:8}}/>}
+            <div style={{flex:1}}>
+              <b>{p.name}</b>
+              <p>₹{p.price}</p>
+              <small>{p.category}</small>
+            </div>
+            <button onClick={() => deleteProduct(p.id)}
+              aria-label="Delete product">
+              <Trash2 color="red"/>
+            </button>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (user && !profile) {
+    return (
+      <div style={{padding:30,textAlign:'center'}}>
+        <h2>Account profile not found</h2>
+        <p>Please contact Admin.</p>
+        <button onClick={logout}>Logout</button>
+      </div>
+    );
   }
 
   return (
-    <div className="app">
-      <header className="header">
-        <a className="logo" href="#">
-          APNA <span>BAZZAR</span>
-        </a>
+    <div style={{
+      maxWidth: 450, margin: '30px auto', padding: 22,
+      fontFamily: 'Arial', background: 'white'
+    }}>
+      <div style={{textAlign:'center'}}>
+        <Store size={45} color="#16a34a"/>
+        <h1>APNA BAZZAR</h1>
+        <h2>{mode === 'register' ? 'Seller Registration' : 'Login'}</h2>
+      </div>
 
-        <div className="header-actions">
-          <button
-            aria-label="Account"
-            onClick={() => {
-              setError('');
-              setShowLogin(true);
-            }}
-          >
-            <UserRound />
-          </button>
+      <div style={{
+        display:'flex', gap:10, marginBottom:15
+      }}>
+        <button style={{...buttonStyle, marginTop:0}}
+          onClick={() => {setMode('login');setError('');}}>
+          Login
+        </button>
+        <button style={{...buttonStyle, marginTop:0}}
+          onClick={() => {setMode('register');setError('');}}>
+          Seller Register
+        </button>
+      </div>
 
-          <button aria-label="Cart" className="cart">
-            <ShoppingCart />
-            <b>{cart.length}</b>
-          </button>
-        </div>
-      </header>
+      <form onSubmit={mode === 'register' ? register : login}>
+        {mode === 'register' && (
+          <>
+            <h3>Personal Details</h3>
+            <input style={inputStyle} name="name"
+              placeholder="Seller Full Name" value={form.name}
+              onChange={change} required/>
 
-      <nav className="nav">
-        <span><Menu size={18}/> Categories</span>
-        <a href="#products">Shop</a>
-        <a href="#seller">Become a Seller</a>
-        <a href="#footer">Contact</a>
-      </nav>
+            <input style={inputStyle} name="phone"
+              placeholder="Mobile Number" value={form.phone}
+              onChange={change} required/>
+          </>
+        )}
 
-      <section className="hero">
-        <div>
-          <span className="tag">WELCOME TO APNA BAZZAR</span>
-          <h1>Shop Smart.<br />Sell Easy.</h1>
-          <p>Discover amazing products at great prices.</p>
-          <a href="#products" className="shop-btn">
-            Shop Now <ArrowRight size={18}/>
-          </a>
-        </div>
-      </section>
+        <input style={inputStyle} type="email" name="email"
+          placeholder="Email Address" value={form.email}
+          onChange={change} required/>
 
-      <main>
-        <section className="search-box">
-          <Search size={20}/>
-          <input
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-            placeholder="Search products..."
-          />
-        </section>
+        <input style={inputStyle} type="password" name="password"
+          placeholder="Password (minimum 6 characters)"
+          value={form.password} onChange={change} required/>
 
-        <section className="categories">
-          <h2>Shop by Category</h2>
-          <div className="category-list">
-            {categories.map(c => (
-              <button
-                key={c}
-                className={category === c ? 'active' : ''}
-                onClick={() => setCategory(c)}
-              >
-                {c}
-              </button>
-            ))}
-          </div>
-        </section>
+        {mode === 'register' && (
+          <>
+            <h3>Bank Details</h3>
 
-        <section id="products" className="products">
-          <div className="section-title">
-            <h2>Featured Products</h2>
-            <span>{filtered.length} Products</span>
-          </div>
+            <input style={inputStyle} name="account_holder_name"
+              placeholder="Account Holder Name"
+              value={form.account_holder_name}
+              onChange={change} required/>
 
-          <div className="product-grid">
-            {filtered.map(p => (
-              <article className="product-card" key={p.id}>
-                <div className="product-image">
-                  <img src={p.image} alt={p.name}/>
-                  <button
-                    className="favorite"
-                    onClick={() => setFavorites(old =>
-                      old.includes(p.id)
-                        ? old.filter(id => id !== p.id)
-                        : [...old, p.id]
-                    )}
-                  >
-                    <Heart
-                      fill={favorites.includes(p.id) ? 'red' : 'none'}
-                      color={favorites.includes(p.id) ? 'red' : 'black'}
-                    />
-                  </button>
-                </div>
+            <input style={inputStyle} name="account_number"
+              placeholder="Bank Account Number"
+              value={form.account_number}
+              onChange={change} required/>
 
-                <div className="product-info">
-                  <small>{p.category}</small>
-                  <h3>{p.name}</h3>
-                  <strong>₹{p.price}</strong>
-                  <button
-                    className="add-cart"
-                    onClick={() => setCart(old => [...old, p.id])}
-                  >
-                    Add to Cart
-                  </button>
-                </div>
-              </article>
-            ))}
+            <input style={inputStyle} name="confirm_account"
+              placeholder="Confirm Bank Account Number"
+              value={form.confirm_account}
+              onChange={change} required/>
 
-            {filtered.length === 0 && <p>No products found.</p>}
-          </div>
-        </section>
+            <input style={inputStyle} name="ifsc_code"
+              placeholder="IFSC Code" value={form.ifsc_code}
+              onChange={change} required/>
 
-        <section id="seller" className="seller-banner">
-          <Store size={36}/>
-          <h2>Start Your Own Online Shop!</h2>
-          <p>Register free and sell your products on APNA BAZZAR.</p>
-          <button onClick={() => alert('Seller registration coming soon!')}>
-            Become a Seller <ArrowRight size={18}/>
-          </button>
-        </section>
-      </main>
+            <input style={inputStyle} name="upi_id"
+              placeholder="UPI ID (Optional)" value={form.upi_id}
+              onChange={change}/>
+          </>
+        )}
 
-      <footer id="footer">
-        <Package size={24}/>
-        <h3>APNA BAZZAR</h3>
-        <p>Shop Smart. Sell Easy. Grow Together.</p>
-        <small>© 2026 APNA BAZZAR. All rights reserved.</small>
-      </footer>
+        {error && <p style={{color:'red'}}>{error}</p>}
 
-      {showLogin && (
-        <div style={overlay}>
-          <div style={panel}>
-            <button style={closeButton}
-              onClick={() => setShowLogin(false)}>
-              <X />
-            </button>
+        <button style={buttonStyle} disabled={loading}>
+          {loading ? 'Please wait...' :
+            mode === 'register' ? 'Register as Seller' : 'Login'}
+        </button>
+      </form>
 
-            <ShieldCheck size={42} color="#16a34a"/>
-            <h2>APNA BAZZAR</h2>
-            <h3>Admin Login</h3>
-            <p>Sign in with your registered admin account.</p>
-
-            <form onSubmit={handleLogin}>
-              <input
-                style={field}
-                type="email"
-                placeholder="Admin Email"
-                value={email}
-                onChange={e => setEmail(e.target.value)}
-                required
-              />
-
-              <input
-                style={field}
-                type="password"
-                placeholder="Password"
-                value={password}
-                onChange={e => setPassword(e.target.value)}
-                required
-              />
-
-              {error && <p style={{color:'red'}}>{error}</p>}
-
-              <button style={primaryButton} disabled={loading}>
-                {loading ? 'Checking...' : 'Login as Admin'}
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {adminOpen && profile?.role === 'admin' && (
-        <div style={overlay}>
-          <div style={{...panel, maxWidth:'550px'}}>
-            <button style={closeButton}
-              onClick={() => setAdminOpen(false)}>
-              <X />
-            </button>
-
-            <ShieldCheck size={40} color="#16a34a"/>
-            <h2>APNA BAZZAR Admin</h2>
-            <p>Welcome, {profile.full_name || user?.email}</p>
-
-            <div style={adminGrid}>
-              <div style={adminCard}>
-                <Users size={28}/>
-                <h3>Sellers</h3>
-                <p>Seller Management</p>
-              </div>
-
-              <div style={adminCard}>
-                <ShoppingBag size={28}/>
-                <h3>Products</h3>
-                <p>Product Management</p>
-              </div>
-
-              <div style={adminCard}>
-                <LayoutDashboard size={28}/>
-                <h3>Orders</h3>
-                <p>Order Management</p>
-              </div>
-
-              <div style={adminCard}>
-                <CreditCard size={28}/>
-                <h3>Payments</h3>
-                <p>Payment Records</p>
-              </div>
-            </div>
-
-            <button style={primaryButton} onClick={handleLogout}>
-              <LogOut size={18}/> Logout
-            </button>
-          </div>
-        </div>
-      )}
+      <p style={{textAlign:'center',fontSize:13,color:'#777'}}>
+        APNA BAZZAR - Shop Smart. Sell Easy.
+      </p>
     </div>
   );
 }
-
-const overlay = {
-  position:'fixed', inset:0, background:'rgba(0,0,0,0.65)',
-  display:'flex', justifyContent:'center', alignItems:'center',
-  zIndex:9999, padding:'16px', overflowY:'auto'
-};
-
-const panel = {
-  background:'#fff', color:'#222', padding:'30px',
-  borderRadius:'16px', width:'100%', maxWidth:'400px',
-  position:'relative', textAlign:'center',
-  boxSizing:'border-box'
-};
-
-const closeButton = {
-  position:'absolute', top:'12px', right:'12px',
-  background:'none', border:'none', cursor:'pointer'
-};
-
-const field = {
-  width:'100%', padding:'13px', margin:'9px 0',
-  border:'1px solid #ddd', borderRadius:'8px',
-  boxSizing:'border-box', fontSize:'15px'
-};
-
-const primaryButton = {
-  width:'100%', padding:'13px', marginTop:'12px',
-  background:'#16a34a', color:'#fff', border:'none',
-  borderRadius:'8px', cursor:'pointer', fontSize:'16px',
-  display:'flex', alignItems:'center',
-  justifyContent:'center', gap:'8px'
-};
-
-const adminGrid = {
-  display:'grid', gridTemplateColumns:'1fr 1fr',
-  gap:'12px', margin:'22px 0'
-};
-
-const adminCard = {
-  background:'#f1f5f9', padding:'16px 8px',
-  borderRadius:'10px'
-};
