@@ -207,23 +207,68 @@ async function login(e) {
 
 
   async function addProduct(e) {
-    e.preventDefault();
-    setError('');
-    setLoading(true);
+  e.preventDefault();
+  setError('');
+  setLoading(true);
 
-    try {
-      const { error } = await supabase
-        .from('products')
-        .insert({
-          seller_id: user.id,
-          name: product.name,
-          price: Number(product.price),
-          category: product.category,
-          image: product.image,
-          description: product.description
-        });
+  try {
+    if (!product.images || product.images.length === 0) {
+      throw new Error('Please select at least 1 product photo.');
+    }
 
-      if (error) throw error;
+    if (product.images.length > 5) {
+      throw new Error('Maximum 5 photos allowed.');
+    }
+
+    const imageUrls = [];
+
+    for (const file of product.images) {
+      const fileName = `${user.id}/${Date.now()}_${file.name}`;
+
+      const { error: uploadError } = await supabase.storage
+        .from('product-images')
+        .upload(fileName, file);
+
+      if (uploadError) throw uploadError;
+
+      const { data } = supabase.storage
+        .from('product-images')
+        .getPublicUrl(fileName);
+
+      imageUrls.push(data.publicUrl);
+    }
+
+    const { error } = await supabase
+      .from('products')
+      .insert({
+        seller_id: user.id,
+        name: product.name,
+        price: Number(product.price),
+        category: product.category,
+        image: imageUrls[0],
+        images: imageUrls,
+        description: product.description
+      });
+
+    if (error) throw error;
+
+    setProduct({
+      name: '',
+      price: '',
+      category: '',
+      images: [],
+      description: ''
+    });
+
+    await loadProducts(user.id);
+    alert('Product uploaded successfully!');
+
+  } catch (err) {
+    setError(err.message);
+  } finally {
+    setLoading(false);
+  }
+  }
 
       setProduct({
         name: '',
