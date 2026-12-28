@@ -140,18 +140,16 @@ export default function App() {
 
       const id = data.user.id;
 
-      const { error: profileError } = await supabase
-        .from('profiles')
-        .upsert({
-          id,
-          full_name: form.name,
-          role: 'seller',
-          seller_verified: true,
-          phone: form.phone,
-          email: form.email.trim()
-        });
+      const { error: profileError } = await supabase.rpc(
+  'register_seller_profile',
+  {
+    p_full_name: form.name,
+    p_phone: form.phone,
+    p_email: form.email.trim()
+  }
+);
 
-      if (profileError) throw profileError;
+if (profileError) throw profileError;
 
       const { error: profileError } = await supabase.rpc(
   'register_seller_profile',
