@@ -153,18 +153,16 @@ export default function App() {
 
       if (profileError) throw profileError;
 
-      const { error: bankError } = await supabase
-        .from('seller_bank_details')
-        .insert({
-          seller_id: id,
-          account_holder_name: form.account_holder_name,
-          account_number: form.account_number,
-          ifsc_code: form.ifsc_code.toUpperCase(),
-          upi_id: form.upi_id || null
-        });
+      const { error: profileError } = await supabase.rpc(
+  'register_seller_profile',
+  {
+    p_full_name: form.name,
+    p_phone: form.phone,
+    p_email: form.email.trim()
+  }
+);
 
-      if (bankError) throw bankError;
-
+if (profileError) throw profileError;
       setUser(data.user);
       setProfile({
         full_name: form.name,
